@@ -333,6 +333,11 @@
   /* Add an Exercise picker sheet */
   .ad-chips{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 12px;padding:0 16px 4px;scrollbar-width:none;} .ad-chips::-webkit-scrollbar{display:none;}
   .ad-chips .eqchip{flex:none;}
+  /* the title, search box and muscle chips stay put and only the results scroll: when the whole sheet scrolled, the results
+     filling in under the iOS keyboard pushed the search box off the top, so you could not see what you typed */
+  #adSheet{display:flex;flex-direction:column;overflow:hidden;} #adSheet .sheet-head{flex:none;}
+  #adSheetBody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain;}
+  #adSheetBody>#adQ,#adSheetBody>.ad-chips{flex:none;} #adRes{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;}
   .alt .ac.clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
   .alt.dim .an{color:var(--text-dim);} .alt .tag-on{font-size:var(--fs-sm);color:var(--text-dim);display:inline-flex;align-items:center;min-height:var(--t44);}
   .alt .ab .btn{min-width:96px;}
@@ -6418,9 +6423,21 @@ function openAddSheet(dayId, q){
   const day=adDay();
   document.getElementById('adSheetSub').textContent=`${day.name} · ${day.sub}`;
   adRenderSearch();
-  document.getElementById('adSheet').classList.add('on'); document.getElementById('adSheetBg').classList.add('on');
+  document.getElementById('adSheet').classList.add('on'); document.getElementById('adSheetBg').classList.add('on'); fitAdSheet();
 }
-function closeAddSheet(){ document.getElementById('adSheet').classList.remove('on'); document.getElementById('adSheetBg').classList.remove('on'); }
+function closeAddSheet(){ document.getElementById('adSheet').classList.remove('on'); document.getElementById('adSheetBg').classList.remove('on'); fitAdSheet(); }
+// iOS keeps a fixed sheet on the full screen behind the keyboard and slides the visible area around as the results grow, so the
+// search box ended up out of sight while typing. While the sheet is open it sits on the area above the keyboard instead.
+function fitAdSheet(){
+  const sh=document.getElementById('adSheet'), vv=window.visualViewport;
+  const reset=()=>{ sh.style.top=''; sh.style.bottom=''; sh.style.height=''; sh.style.maxHeight=''; };
+  if(!vv||!sh.classList.contains('on')) return reset();
+  const z=zoomNow(), below=Math.max(0,innerHeight-vv.offsetTop-vv.height);
+  if(below<80&&vv.offsetTop<1) return reset(); // no keyboard: the normal bottom sheet
+  // pin the sheet to the visible area itself (top and height), so growing results can never push its top out of view
+  const h=vv.height*0.92; sh.style.top=((vv.offsetTop+vv.height-h)/z)+'px'; sh.style.bottom='auto'; sh.style.height=(h/z)+'px'; sh.style.maxHeight='none';
+}
+if(window.visualViewport){ visualViewport.addEventListener('resize',fitAdSheet); visualViewport.addEventListener('scroll',fitAdSheet); }
 document.getElementById('adSheetClose').onclick=closeAddSheet; document.getElementById('adSheetBg').onclick=closeAddSheet;
 function adRenderSearch(focusSel){
   const day=adDay(); document.getElementById('adSheetSub').textContent=`${day.name} · ${day.sub}`;
