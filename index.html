@@ -53,7 +53,7 @@
   html,body,button,.btn,[role=button]{touch-action:manipulation;} /* no double-tap zoom on controls (two quick taps used to zoom and drop one); pinch zoom still works */
   /* iOS Safari zooms the page in on focus of any field under 16px. Pinch-zoom is allowed (the viewport no longer
      locks scale), so on touch screens every field is held at 16px to keep tapping a set input from jumping the page. */
-  @media (pointer:coarse){ input,textarea,select{font-size:var(--fs-lg)!important;} }
+  @media (pointer:coarse){ input,textarea,select{font-size:max(var(--fs-lg),calc(16px / var(--tz,1)))!important;} } /* the Small Text Size zooms the app to 0.9, so 17 px would render at 15.3 px and Safari would zoom in: never below 16 px on screen */
   /* while typing on a phone the footer would sit on top of the on-screen keyboard and cover the field (see "on-screen keyboard") */
   @media (pointer:coarse){ body.typing footer{display:none;} }
   header{position:sticky;top:0;z-index:10;background:var(--bg);padding:calc(14px + var(--sa-t) + var(--edge)) max(18px,var(--sa-r)) 10px max(18px,var(--sa-l));border-bottom:1px solid var(--line);}
@@ -984,7 +984,7 @@
   .btn.primary:not(:where(#logView *,#logFooter *)){background:var(--accent);color:var(--on-accent);}
   .btn.danger:not(:where(#logView *,#logFooter *)),.btn.primary.danger:not(:where(#logView *,#logFooter *)){background:var(--panel-raised);color:var(--danger);border:0;}
   .in:not(:where(#logView *)){min-height:var(--t44);border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--panel-raised);padding:0 12px;font-size:var(--fs-lg);}
-  @media (pointer:coarse){ input:not(:where(#logView *)),textarea:not(:where(#logView *)),select:not(:where(#logView *)){font-size:var(--fs-lg)!important;} }
+  @media (pointer:coarse){ input:not(:where(#logView *)),textarea:not(:where(#logView *)),select:not(:where(#logView *)){font-size:max(var(--fs-lg),calc(16px / var(--tz,1)))!important;} }
   .linkbtn:not(:where(#logView *,#logFooter *)){font-size:var(--fs-body);}
   .badge:not(:where(#logView *)){font-size:var(--fs-sm);border-radius:var(--r-full);border:0;padding:2px 10px;}
   .toast,.utoast{border:1px solid transparent;border-radius:var(--r-sm);font-size:var(--fs-body);color:var(--text);background:var(--panel-raised);box-shadow:0 8px 24px var(--scrim);}
@@ -1281,11 +1281,11 @@
   .tight .rir-row{flex-wrap:wrap;margin-left:0;} .tight .rir-lbl{flex:0 0 100%;}
   .tight .hold-row{margin-left:0;}
   .tight .setgrid input{padding:0 4px;}
-  .tight .setgrid input.long{font-size:var(--fs-lg)!important;}
+  .tight .setgrid input.long{font-size:max(var(--fs-lg),calc(16px / var(--tz,1)))!important;}
   body.log-focus .xt .setgrid{grid-template-columns:calc(var(--t44) - 8px) minmax(0,1.3fr) minmax(0,1fr) var(--t44);}
   .xt .setgrid.head>div:nth-child(2){display:none;}
   .xt .setgrid:not(.head) .slast{grid-column:2 / 4;grid-row:2;justify-content:flex-start;}
-  .xt .setgrid input{font-size:var(--fs-lg)!important;}
+  .xt .setgrid input{font-size:max(var(--fs-lg),calc(16px / var(--tz,1)))!important;}
   .tight .xh-meta,.xt .xh-meta{font-size:var(--fs-body);}
   .pager.narrow .segs{display:none;} .pager.narrow .pg{padding:0 8px;} .pager.narrow .pg.prev{width:var(--t44);} .pager.narrow .pg.next{padding:0 6px 0 12px;} .pager.narrow .pg.list{justify-content:center;gap:8px;}
   @media (max-width:359px){ .timer-row{flex-wrap:wrap;gap:6px 10px;} .timer .t{flex:1 1 auto;} .timer .acts{margin-left:auto;} } /* the rest timer wraps its buttons under the clock on a 320 px screen with larger text */
