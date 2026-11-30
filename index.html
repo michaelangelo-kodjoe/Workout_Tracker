@@ -6886,15 +6886,18 @@ function openSwap(dayId, ex){
     if(searchable) el.dataset.name=alt.name.toLowerCase();
     el.innerHTML=`<div class="an">${esc(alt.name)}${tag?` <span class="e1rm">· ${tag}</span>`:''}</div><div class="am">${slotTargetFor(slotTarget,alt)} · ${alt.m.map(k=>MUSCLE_LABEL[k]).join(', ')}</div><div class="ac">${esc(alt.cue)}</div><div class="ab"><button class="btn primary">Use This</button></div>`;
     el.querySelector('button').onclick=()=>{ doSwap(day, idx, alt); };
-    list.appendChild(el);
+    list.appendChild(el); return el;
   };
+  // the Suggested and Original groups above the alternatives: while searching, a group whose exercise doesn't match is hidden,
+  // so the matches sit right under the search box instead of below the keyboard
+  const topGroups=[];
   // the original pick also lives in the curated pool — mark it seen so it isn't listed a second time below
   const seen=new Set([ex.name]);
   // the same rule-based pick a block review would make for this slot, shown first
   const suggested=pickForSlot(day, idx, allNamesInUse());
-  if(suggested){ const h=document.createElement('div'); h.className='alt-sec'; h.textContent='Suggested for this slot'; list.appendChild(h); render1(suggested, (liftStuck(ex,dayId)?'a fresh variation to break the stall':'a fresh variation')+(suggested.lib?' · from the full library':'')); seen.add(suggested.name);
-    const skip=document.createElement('div'); skip.className='note-sm'; skip.style.margin='-4px 0 10px'; skip.innerHTML=`Not for you? <span class="linkbtn">Never Suggest ${esc(suggested.name)}</span>`; skip.querySelector('.linkbtn').onclick=async()=>{ await neverSuggest(suggested.name); openSwap(dayId, ex); }; list.appendChild(skip); }
-  if(original && original.name!==ex.name){ const h=document.createElement('div'); h.className='alt-sec'; h.textContent='Original'; list.appendChild(h); render1(original,'back to the program'); seen.add(original.name); }
+  if(suggested){ const h=document.createElement('div'); h.className='alt-sec'; h.textContent='Suggested for this slot'; list.appendChild(h); const sc=render1(suggested, (liftStuck(ex,dayId)?'a fresh variation to break the stall':'a fresh variation')+(suggested.lib?' · from the full library':'')); seen.add(suggested.name);
+    const skip=document.createElement('div'); skip.className='note-sm'; skip.style.margin='-4px 0 10px'; skip.innerHTML=`Not for you? <span class="linkbtn">Never Suggest ${esc(suggested.name)}</span>`; skip.querySelector('.linkbtn').onclick=async()=>{ await neverSuggest(suggested.name); openSwap(dayId, ex); }; list.appendChild(skip); topGroups.push({name:suggested.name.toLowerCase(),els:[h,sc,skip]}); }
+  if(original && original.name!==ex.name){ const h=document.createElement('div'); h.className='alt-sec'; h.textContent='Original'; list.appendChild(h); const oc=render1(original,'back to the program'); seen.add(original.name); topGroups.push({name:original.name.toLowerCase(),els:[h,oc]}); }
   const h1=document.createElement('div'); h1.className='alt-sec'; h1.textContent=`${ex.group} alternatives`; list.appendChild(h1);
   // same-group options: the curated pool for this group (the program's own recommended picks live there too)
   const pool=[...(ALTS[key]||[])];
@@ -6923,6 +6926,7 @@ function openSwap(dayId, ex){
     const term=search.value.trim().toLowerCase();
     let anyVisible=false;
     list.querySelectorAll('.alt-searchable').forEach(el=>{ const match=!term||allWordsIn(term,el.dataset.name); el.style.display=match?'':'none'; if(match) anyVisible=true; });
+    topGroups.forEach(g=>{ const show=!term||allWordsIn(term,g.name); g.els.forEach(e=>e.style.display=show?'':'none'); });
     h1.style.display=(term&&!anyVisible)?'none':'';
     let noMsg=document.getElementById('altNoMatch');
     if(term&&!anyVisible){ if(!noMsg){ noMsg=document.createElement('div'); noMsg.id='altNoMatch'; noMsg.className='empty'; h1.insertAdjacentElement('afterend',noMsg); } noMsg.textContent=`No curated alternatives match "${search.value.trim()}".`; noMsg.style.display=''; }
