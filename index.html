@@ -7109,7 +7109,7 @@ async function init(){
 
   await loadDay(suggestedDayId());
   if(currentDay!=='cardio'&&cardioDayRecs().length) await loadDay('cardio'); // a cardio day left open: back to its pick screen
-  if(currentDay==='cardio') setView('log'); // cardio is a decisive rotation call, not a day to choose from Home — go straight to logging it
+  if(view==='home') renderHome(); // a cardio day opens on Home like every other day (owner 2026-11-29): redraw it for the day just loaded; Start goes to the cardio log
   if(needsBuild && !settings.onboarded){ setAppInert(true); document.getElementById('onboardBg').classList.add('on'); renderOnboardStep(0); }
   setInterval(renderBody,60000);
 }
