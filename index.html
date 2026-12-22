@@ -244,7 +244,7 @@
   .guide[data-open="1"] .guide-h .ic{transform:rotate(180deg);}
   .guide-ol{margin:0;padding:0 var(--sp-3) var(--sp-3) calc(var(--sp-3) + 22px);font-size:var(--fs-body);line-height:1.5;color:var(--text);}
   .guide-ol[hidden]{display:none;} .guide-ol li{padding:3px 0;} .guide-ol li::marker{color:var(--text-dim);}
-  .wback{min-height:100dvh;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-3);padding:var(--sp-4);text-align:center;}
+  .wback{flex:1;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-3);padding:var(--sp-4);text-align:center;}
   .wback .cel-h1,.wback .cel-sub{margin:0;max-width:320px;overflow-wrap:anywhere;} .wback .cel-sub{font-size:var(--fs-body);line-height:1.55;margin-bottom:var(--sp-3);}
   .ease-row{margin:0 0 var(--sp-2);padding:0 var(--sp-1);}
   .ease-note{margin:0;font-size:var(--fs-sm);line-height:1.45;color:var(--text-dim);}
@@ -3030,10 +3030,10 @@ function plateauCountAll(){ const seen=new Set(); let n=0; PROGRAM.forEach(day=>
 // Welcome Back: 14 days without a lift session brings up a full screen on open, and suggestions are about 10% lighter.
 // The lighter week is an ordinary deload week that starts when the first session back is finished.
 const RETURN_GAP_DAYS=14; // the rule; the copy never quotes the number
-function returnEaseT(){ return (returnEase&&Number.isFinite(returnEase.t)&&!isFuture(returnEase.t))?returnEase.t:0; }
+function returnEaseT(){ return (returnEase&&!returnEase.off&&Number.isFinite(returnEase.t)&&!isFuture(returnEase.t))?returnEase.t:0; }
 function lastLiftT(){ let t=0; sessions.forEach(x=>{ if(!x.isCardio&&Number.isFinite(x.t)&&!isFuture(x.t)&&x.t>t) t=x.t; }); return t; } // cardio never resets the gap
 function returnDue(){ const t=lastLiftT(); return !!t&&Math.floor((Date.now()-t)/864e5)>=RETURN_GAP_DAYS; }
-function returnChosen(){ return returnDue()&&returnEaseT()>lastLiftT(); } // answered for this break
+function returnChosen(){ return returnDue()&&!!returnEase&&Number.isFinite(returnEase.t)&&!isFuture(returnEase.t)&&returnEase.t>lastLiftT(); } // answered for this break
 function returnPending(){ return returnChosen()&&!returnEase.off; }
 function offDays(){ return Math.floor((Date.now()-lastLiftT())/864e5); }
 async function saveReturnChoice(off){
@@ -3043,9 +3043,9 @@ async function saveReturnChoice(off){
 }
 async function showBackScreen(){
   const bg=document.getElementById('onboardBg');
-  if(booting||needsBuild||!returnDue()||returnChosen()||isDeloadWeek()||bg.classList.contains('on')||sheetReturnFocus.size) return;
+  if(booting||needsBuild||!returnDue()||returnChosen()||isDeloadWeek()||bg.classList.contains('on')||sheetReturnFocus.size||cardioLive) return;
   // a workout already started before the break keeps its normal weights
-  for(const d of PROGRAM){ const td=await sget('today:'+d.id); if(td&&Object.values(td).some(x=>x&&x.sets&&x.sets.some(y=>y.done))){ await saveReturnChoice(true); return; } }
+  if(Object.values(todayData).some(x=>x&&x.sets&&x.sets.some(y=>y.done))){ await saveReturnChoice(true); return; } // only the day about to be trained: an old draft on another day must not switch this off
   if(returnChosen()||bg.classList.contains('on')) return;
   const box=document.getElementById('onboardInner'); box.classList.remove('onb');
   box.innerHTML=`<div class="wback"><div class="cel-h1" id="onboardTitle" tabindex="-1">Welcome Back${settings.name?', '+esc(settings.name):''}</div><div class="cel-sub">It’s been ${offDays()} days since your last lift, so your weights are about 10% lighter for a week.</div><button class="cel-cta" id="backGo" type="button">Continue to Workout</button><button class="cel-cta alt" id="backNo" type="button">Use Normal Weights</button></div>`;
@@ -3927,7 +3927,7 @@ function renderList(day,ord){
     const off=!!returnEase.off, er=document.createElement('div'); er.className='ease-row';
     er.innerHTML=`<p class="ease-note">${off?'Using your normal weights.':`It’s been ${offDays()} days since your last lift, so weights are about 10% lighter.`}</p><button type="button" class="linkbtn ease-undo">${off?'Use Lighter Weights':'Use Normal Weights'}</button>`;
     rows.parentNode.insertBefore(er,rows);
-    er.querySelector('.ease-undo').onclick=async e=>{ e.currentTarget.focus({preventScroll:true}); if(!await saveReturnChoice(!off)) return; updateDeloadUI(); render(); renderHome(); };
+    er.querySelector('.ease-undo').onclick=async e=>{ e.currentTarget.focus({preventScroll:true}); if(!await saveReturnChoice(!off)) return; updateDeloadUI(); render(); renderHome(); const b=document.querySelector('.ease-undo'); if(b) b.focus({preventScroll:true}); };
   }
   ord.forEach((ex,i)=>{
     const st=ensureState(ex), m=exModel(ex), dn=done(i), part=!dn&&st.sets.some(s=>s.done), sum=exSummary(ex,m,st,true), flag=hasNoteOrTip(ex,day,m), plat=liftPlateau(ex,day.id);
