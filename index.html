@@ -3045,7 +3045,8 @@ async function showBackScreen(){
   const bg=document.getElementById('onboardBg');
   if(booting||needsBuild||!returnDue()||returnChosen()||isDeloadWeek()||bg.classList.contains('on')||sheetReturnFocus.size||cardioLive) return;
   // a workout already started before the break keeps its normal weights
-  if(Object.values(todayData).some(x=>x&&x.sets&&x.sets.some(y=>y.done))){ await saveReturnChoice(true); return; } // only the day about to be trained: an old draft on another day must not switch this off
+  const draft=await sget('today:'+suggestedDay().nextDay.id); // only the day about to be trained: an old draft on another day must not switch this off
+  if(draft&&Object.values(draft).some(x=>x&&x.sets&&x.sets.some(y=>y.done))){ await saveReturnChoice(true); return; }
   if(returnChosen()||bg.classList.contains('on')) return;
   const box=document.getElementById('onboardInner'); box.classList.remove('onb');
   box.innerHTML=`<div class="wback"><div class="cel-h1" id="onboardTitle" tabindex="-1">Welcome Back${settings.name?', '+esc(settings.name):''}</div><div class="cel-sub">It’s been ${offDays()} days since your last lift, so your weights are about 10% lighter for a week.</div><button class="cel-cta" id="backGo" type="button">Continue to Workout</button><button class="cel-cta alt" id="backNo" type="button">Use Normal Weights</button></div>`;
@@ -6982,6 +6983,7 @@ function setView(v){
   if(v==='log' && currentDay!=='cardio') render();
   if(v==='log' && currentDay==='cardio' && cardioLive && cardioLive.step==='finish') renderCardioForm(); // the form drawn while the Log was hidden could not take focus: draw it again so Duration is focused and selected
   if(v==='history') renderHistory(); if(v==='strength') renderStrength(); if(v==='more'){ if(setPage) closeSetPage(); else renderSettings(); }
+  showBackScreen(); // also catches the screen skipped while a cardio session was running
 }
 document.querySelectorAll('.viewtab').forEach(t=>t.onclick=()=>setView(t.dataset.v));
 // the footer's height changes with the view and the rest timer; main and the toast read it to stay clear of it
