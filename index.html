@@ -244,12 +244,8 @@
   .guide[data-open="1"] .guide-h .ic{transform:rotate(180deg);}
   .guide-ol{margin:0;padding:0 var(--sp-3) var(--sp-3) calc(var(--sp-3) + 22px);font-size:var(--fs-body);line-height:1.5;color:var(--text);}
   .guide-ol[hidden]{display:none;} .guide-ol li{padding:3px 0;} .guide-ol li::marker{color:var(--text-dim);}
-  .wb-card{margin:0 0 var(--sp-3);padding:var(--sp-4);background:var(--panel);border-radius:var(--r-lg);}
-  .wb-h{margin:0 0 var(--sp-1);font-size:var(--fs-lg);font-weight:700;}
-  .wb-p{margin:0 0 var(--sp-3);font-size:var(--fs-body);line-height:1.45;color:var(--text-dim);}
-  .wb-btns{display:flex;gap:var(--sp-2);}
-  .wb-btns button{flex:1;min-height:var(--t48);border:0;border-radius:var(--r-sm);font:inherit;font-size:var(--fs-body);font-weight:600;cursor:pointer;}
-  .wb-go{background:var(--accent);color:var(--bg);} .wb-no{background:var(--panel-raised);color:var(--text);}
+  .wback{flex:1;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-3);padding:var(--sp-4);text-align:center;}
+  .wback .cel-h1,.wback .cel-sub{margin:0;max-width:320px;overflow-wrap:anywhere;} .wback .cel-sub{font-size:var(--fs-body);line-height:1.55;margin-bottom:var(--sp-3);}
   .ease-row{margin:0 0 var(--sp-2);padding:0 var(--sp-1);}
   .ease-note{margin:0;font-size:var(--fs-sm);line-height:1.45;color:var(--text-dim);}
   .ease-row .linkbtn{background:none;border:0;margin:0;color:var(--light);font-family:inherit;cursor:pointer;display:flex;align-items:center;min-height:var(--t44);padding:0;font-size:var(--fs-sm);text-decoration:none;} /* a <button>: reset the browser's default grey box and border */
@@ -2442,7 +2438,7 @@ const FULL_CATALOG=JSON.parse(document.getElementById('fullCatalog').textContent
 let currentDay='d1', todayData={}, lastSessionData={}, sessionCount=0, recovery={}, familiarity={}, soreOverride={}, recoveryLog=[], hist={}, sessions=[], notes={}, lastByName={}, bodyweight=[], settings={rest:90, auto:true, autoBackup:true, smartRest:true, unit:'lb', autoRotate:true, blockWeeks:4, neverSuggest:[], equipFilter:EQUIP_TYPES.slice(), name:'', onboarded:false, textSize:'standard'}, view='home';
 let dayStartTimes={}; // persisted under 'dayStart' so a reload mid-session doesn't reset the session duration to 1m
 let pendingBlockReview=false; // set by finishSession() when the block is complete; the review sheet opens once the celebration screen closes rather than underneath its full-screen overlay
-let returnEase=null, returnNotNow=false; // returnEase {t, used?}: the Welcome Back easy start the user accepted (absent = never); returnNotNow: Not Now for this launch only, never stored
+let returnEase=null; // {t, used, off?, days?}: the Welcome Back choice (off = normal weights); days = length of the break, set with the lighter week. used keeps an older build from applying its own easy start after a rollback
 const guideCollapsed=new Set(); // lifts whose Find a Weight guide the user collapsed this launch
 let lastDeload=0, deloadStart=0, deloadEnd=0; // deloadEnd: optional, set when End Early is tapped; missing or older than lastDeload means the full 7 days
 
@@ -2510,7 +2506,9 @@ function daySavedFor(dayId,name){
   const n=mine.find(x=>!x.deload&&x.ex&&x.ex[name]&&x.ex[name].some(y=>y.w&&y.r));
   return n?{open:false,sets:n.ex[name].map(x=>({w:x.w,r:x.r,done:true,rir:x.rir??null}))}:undefined; // lift has no normal session on this day: let the caller fall to lastByName's pre-deload sets
 }
-function isDeloadActive(){ return !!deloadStart && !isFuture(deloadStart) && (Date.now()-deloadStart < 7*864e5); }
+// lighter suggestions come from a deload week, or from the Welcome Back choice before the first session after a break
+function isDeloadActive(){ return returnPending() || isDeloadWeek(); }
+function isDeloadWeek(){ return !!deloadStart && !isFuture(deloadStart) && (Date.now()-deloadStart < 7*864e5); }
 // lastByName[name] is what progression starts from: the newest NORMAL session's sets. A deload session never replaces it
 // (that restarted lifters ~10% low after a deload); its sets ride along as the optional dlSets {sets,t}. An entry with
 // dl:1 exists only when the lift has never been done outside a deload. Old entries without flags read as normal.
@@ -2555,7 +2553,7 @@ function suggestWeight(ex,last){
   // lift's own step (a 10 lb machine stack can't do 212.5) and at least one step lighter — rounding to the nearest
   // 2.5 left a 12.5 lb lift at 12.5 for the whole deload week. Forcing that step only while it's a fifth of the load
   // or less: on a 7.5 lb curl with 2.5 lb jumps it would be a 33% cut, well past the ~10% the banner promises.
-  if(w && (isDeloadActive() || (mw && returnEaseActive()))) w=deloadCut(mw||w, ex.step); // an accepted Welcome Back easy start uses the same about-10% rule, only for lifts with history
+  if(w && isDeloadActive()) w=deloadCut(mw||w, ex.step);
   return w;
 }
 // when a slot has no same-day history but this exact lift has been logged under a different day (rotation
@@ -2666,7 +2664,7 @@ function liftDeloadState(ex,dayId){
   const st=liftStreak(ex.name,dayId); if(!st||st.n<3) return null;
   const ex2=st.ex, cut=deloadCut(st.w,ex2.step), possible=cut<=st.w-1;
   const skipped=liftDeload.skip[pdSkipKey(dayId,ex.name)]===st.t;
-  return {n:st.n, w:st.w, t:st.t, lo:st.lo, cut, possible, skipped, pending:possible&&!skipped&&!isDeloadActive()&&!returnEaseActive()};
+  return {n:st.n, w:st.w, t:st.t, lo:st.lo, cut, possible, skipped, pending:possible&&!skipped&&!isDeloadActive()};
 }
 // stuck on a day, or (no day: the Strength tab) on any day it is programmed. Replaces the old e1RM plateau test everywhere.
 function liftStuckState(ex,dayId){
@@ -3029,21 +3027,46 @@ async function undoRotation(day,idx){
 }
 // ---------- deload / periodization ----------
 function plateauCountAll(){ const seen=new Set(); let n=0; PROGRAM.forEach(day=>day.exercises.forEach(ex=>{ if(seen.has(ex.name)) return; seen.add(ex.name); if(liftStuck(ex)) n++; })); return n; }
-// Welcome Back (v89): after a long gap the user may take an easy first session. Accepting writes only returnEase {t}; it counts as the
-// deload for the 5-week clock (so the two cuts never stack) without writing lastDeload, which also marks deload days in History.
+// Welcome Back: 14 days without a lift session brings up a full screen on open, and suggestions are about 10% lighter.
+// The lighter week is an ordinary deload week that starts when the first session back is finished.
 const RETURN_GAP_DAYS=14; // the rule; the copy never quotes the number
-function returnEaseT(){ return (returnEase&&Number.isFinite(returnEase.t)&&!isFuture(returnEase.t))?returnEase.t:0; }
-function returnEaseActive(){ return !!returnEaseT()&&!returnEase.used; } // accepted and the first lift session back is not finished yet
+function returnEaseT(){ return (returnEase&&!returnEase.off&&Number.isFinite(returnEase.t)&&!isFuture(returnEase.t))?returnEase.t:0; }
 function lastLiftT(){ let t=0; sessions.forEach(x=>{ if(!x.isCardio&&Number.isFinite(x.t)&&!isFuture(x.t)&&x.t>t) t=x.t; }); return t; } // cardio never resets the gap
 function returnDue(){ const t=lastLiftT(); return !!t&&Math.floor((Date.now()-t)/864e5)>=RETURN_GAP_DAYS; }
-function welcomeBackShow(){ return returnDue()&&!returnEaseActive()&&!isDeloadActive()&&!sessionInProgress()&&!returnNotNow; }
+function returnChosen(){ return returnDue()&&!!returnEase&&Number.isFinite(returnEase.t)&&!isFuture(returnEase.t)&&returnEase.t>lastLiftT(); } // answered for this break
+function returnPending(){ return returnChosen()&&!returnEase.off; }
+function offDays(){ return Math.floor((Date.now()-lastLiftT())/864e5); }
+async function saveReturnChoice(off){
+  const prev=returnEase, t=Date.now(); returnEase={t,used:t,...(off?{off:true}:{})};
+  if(await sset('returnEase',returnEase)) return true;
+  returnEase=prev; showToast("Couldn't save that. Try again.",undefined,true); return false;
+}
+async function showBackScreen(){
+  const bg=document.getElementById('onboardBg');
+  if(booting||needsBuild||!returnDue()||returnChosen()||isDeloadWeek()||bg.classList.contains('on')||sheetReturnFocus.size||cardioLive) return;
+  // a workout already started before the break keeps its normal weights
+  const draft=await sget('today:'+suggestedDay().nextDay.id); // only the day about to be trained: an old draft on another day must not switch this off
+  if(draft&&Object.values(draft).some(x=>x&&x.sets&&x.sets.some(y=>y.done))){ await saveReturnChoice(true); return; }
+  if(returnChosen()||bg.classList.contains('on')) return;
+  const box=document.getElementById('onboardInner'); box.classList.remove('onb');
+  box.innerHTML=`<div class="wback"><div class="cel-h1" id="onboardTitle" tabindex="-1">Welcome Back${settings.name?', '+esc(settings.name):''}</div><div class="cel-sub">It’s been ${offDays()} days since your last lift, so your weights are about 10% lighter for a week.</div><button class="cel-cta" id="backGo" type="button">Continue to Workout</button><button class="cel-cta alt" id="backNo" type="button">Use Normal Weights</button></div>`;
+  const choose=async off=>{
+    if(!await saveReturnChoice(off)) return;
+    bg.classList.remove('on'); box.innerHTML=''; setAppInert(false);
+    updateDeloadUI(); await loadDay(suggestedDay().nextDay.id); touchDayStart(); goLog();
+  };
+  setAppInert(true); bg.classList.add('on');
+  document.getElementById('backGo').onclick=()=>choose(false); document.getElementById('backNo').onclick=()=>choose(true);
+  document.getElementById('onboardTitle').focus({preventScroll:true});
+}
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') showBackScreen(); });
 function weeksSinceDeload(){
   const ld=(lastDeload&&!isFuture(lastDeload)&&lastDeload)||0, base=Math.max(ld,returnEaseT()) || (sessions.length?Math.min(...sessions.map(s=>s.t)):Date.now());
   return Math.max(0,Date.now()-base)/(7*864e5);
 }
 const DELOAD_WEEKS=5; // the rule (time only; a stuck lift gets its own lighter session instead); the Home copy never quotes the number
 // no deload reminder while an easy start is waiting to be used, or for 7 days after it was accepted
-function deloadDue(){ const re=returnEaseT(); return !isDeloadActive() && !(re&&(!returnEase.used||Date.now()-re<7*864e5)) && weeksSinceDeload()>=DELOAD_WEEKS; }
+function deloadDue(){ const re=returnEaseT(); return !isDeloadActive() && !(re&&Date.now()-re<7*864e5) && weeksSinceDeload()>=DELOAD_WEEKS; }
 // the reminder is time-based only, so the sentence names the time
 function deloadCauseCopy(){
   return lastDeload ? "It's been a while since your last deload. A lighter week can help you recover so you keep progressing."
@@ -3646,7 +3669,8 @@ function suggestedDay(){
   const byWait=PROGRAM.map((_,k)=>PROGRAM[(idx+1+k)%PROGRAM.length]).sort((a,b)=>lastDone(a.id)-lastDone(b.id));
   const nextDay=byWait.find(dayMusclesRecovered)||byWait[0];
   const lastCardio=recent.find(s=>s.isCardio&&!isFuture(s.t)); // a future-dated conditioning session is not 'recent'
-  const cardioStale=!!lastCardio && (Date.now()-lastCardio.t)>=7*864e5;
+  // only while the person is training: after a week with no session at all, the next lift day comes first, not cardio
+  const cardioStale=!!lastCardio && Date.now()-recent[0].t<7*864e5 && (Date.now()-lastCardio.t)>=7*864e5;
   const backToBack=recent.length>=2 && !recent[0].isCardio && !recent[1].isCardio && (recent[0].t-recent[1].t)<=BACK_TO_BACK_HOURS*3600000 && (Date.now()-recent[0].t)<BACK_TO_BACK_CLEAR_HOURS*3600000;
   const reason=backToBack?'backToBack':!dayMusclesRecovered(nextDay)?'recovery':cardioStale?'cardioStale':null;
   return {id:reason?'cardio':nextDay.id, reason, nextDay};
@@ -3748,7 +3772,7 @@ function exModel(ex){
   // the cut is back (the normal rule's number when that is higher, never past that weight), then the normal rule resumes.
   const pd=liftDeloadState(ex,currentDay);
   if(pd&&pd.pending) sug=pd.cut;
-  else if(typeof sug==='number'&&sug>0&&!crossDaySub&&!estFrom&&!isDeloadActive()&&!returnEaseActive()&&daySaved&&daySaved.sets){
+  else if(typeof sug==='number'&&sug>0&&!crossDaySub&&!estFrom&&!isDeloadActive()&&daySaved&&daySaved.sets){
     const climb=liftClimb(ex,currentDay), ls=pdLogged(daySaved.sets);
     if(climb&&ls.length&&ls.every(x=>parseInt(x.r)>=repRange(ex.target).lo)){
       const mw=Math.max(...ls.map(x=>parseFloat(x.w)));
@@ -3900,11 +3924,11 @@ function renderList(day,ord){
   const wrap=document.createElement('div'); wrap.className='exlist'; const done=k=>ensureState(ord[k]).sets.every(s=>s.done), nDone=ord.filter((e,k)=>done(k)).length;
   wrap.innerHTML=`<div class="exl-head"><h2 class="exl-prog">${nDone} of ${ord.length} Done</h2><button type="button" class="icbtn" id="dayOptBtn" aria-label="Day Options" aria-haspopup="dialog">${IC.dots}</button></div><div class="exl-rows" role="list"></div>`;
   const rows=wrap.querySelector('.exl-rows');
-  if(returnEaseActive()){ // an accepted Welcome Back easy start: say so, and let the user take it back
-    const er=document.createElement('div'); er.className='ease-row';
-    er.innerHTML='<p class="ease-note">Easy start: weights are a bit lighter for your first session back.</p><button type="button" class="linkbtn ease-undo">Use Normal Weights</button>';
+  if(returnChosen()){ // the Welcome Back choice can be switched until the first session back is finished
+    const off=!!returnEase.off, er=document.createElement('div'); er.className='ease-row';
+    er.innerHTML=`<p class="ease-note">${off?'Using your normal weights.':`It’s been ${offDays()} days since your last lift, so weights are about 10% lighter.`}</p><button type="button" class="linkbtn ease-undo">${off?'Use Lighter Weights':'Use Normal Weights'}</button>`;
     rows.parentNode.insertBefore(er,rows);
-    er.querySelector('.ease-undo').onclick=async e=>{ e.currentTarget.focus({preventScroll:true}); const prev=returnEase; returnEase=null; if(!await store.remove('returnEase')){ returnEase=prev; showToast("Couldn't save that. Try again.",undefined,true); return; } render(); renderHome(); };
+    er.querySelector('.ease-undo').onclick=async e=>{ e.currentTarget.focus({preventScroll:true}); if(!await saveReturnChoice(!off)) return; updateDeloadUI(); render(); renderHome(); const b=document.querySelector('.ease-undo'); if(b) b.focus({preventScroll:true}); };
   }
   ord.forEach((ex,i)=>{
     const st=ensureState(ex), m=exModel(ex), dn=done(i), part=!dn&&st.sets.some(s=>s.done), sum=exSummary(ex,m,st,true), flag=hasNoteOrTip(ex,day,m), plat=liftPlateau(ex,day.id);
@@ -4133,7 +4157,7 @@ function renderExercise(ex,day){
       const why=`3 sessions in a row below ${pd.lo} reps at ${dispWeight(pd.w)} ${unitLabel()}.`, vr='<span class="linkbtn" style="color:var(--amber)" data-act="variation">';
       const wk=' If several lifts feel stuck at once, <span class="linkbtn" style="color:var(--amber)" data-act="deload">consider a full deload week</span>.'; // owner 2026-11-25: keep this way into a deload week
       pt.innerHTML=pd.skipped?`${why} You kept your normal weight, so one more session below ${pd.lo} reps brings the lighter session back. You can also ${vr}try a variation</span>.${wk}`
-        :(isDeloadActive()||returnEaseActive())?`${why} Today's weights are already a bit lighter. You can also ${vr}try a variation</span>.`
+        :isDeloadActive()?`${why} Today's weights are already a bit lighter. You can also ${vr}try a variation</span>.`
         :`${why} ${vr}Try a variation</span> or switch the rep range for a few weeks.${wk}`;
       pt.querySelector('[data-act="variation"]').onclick=()=>openSwap(currentDay, ex);
       const dlk=pt.querySelector('[data-act="deload"]'); if(dlk) dlk.onclick=openDeloadSheet;
@@ -4414,7 +4438,6 @@ function renderHomeBody(){
       <button type="button" class="plan-row" id="planRow" aria-expanded="${homePlanOpen}" aria-controls="previewList"><span>${nEx} Exercise${nEx===1?'':'s'} · About ${estMin} min</span>${IC.chevD}</button>
       <div class="preview-list" id="previewList"${homePlanOpen?'':' hidden'}>${previewRows}${moreRow}</div>
       <button class="start-cta" id="arrivalStart" aria-label="${ctaName}">${ctaTxt}</button>`;
-    placeWelcomeBack(panel);
     document.getElementById('planRow').onclick=()=>{ homePlanOpen=!homePlanOpen; renderHome(); document.getElementById('planRow').focus({preventScroll:true}); };
     panel.querySelectorAll('.day-card').forEach(c=>c.onclick=()=>attemptLoadDay(c.dataset.day, ()=>goLog()));
     placeCarousel(panel,prevLeft);
@@ -4493,7 +4516,7 @@ async function finishSession(){
   if(!await sset('recovery',recovery) || !await sset('familiarity',familiarity) || !await sset('recoveryLog',recoveryLog)) return saveFail();
 
   // strength history + session record
-  const dl=isDeloadActive(); // tagged once, at the finish tap
+  const dl=isDeloadActive(), back=returnPending()?offDays():0; // tagged once, at the finish tap
   let vol=0, nsets=0; const exRec={}; const prCandidates=[];
   worked.forEach(ex=>{
     const sets=todayData[ex.name].sets.filter(st=>st.w&&st.r);
@@ -4525,7 +4548,10 @@ async function finishSession(){
 
   if(!await sset('last:'+currentDay,todayData) || !await sset('today:'+currentDay,{})) return saveFail();
   sessionCount+=1; if(!await sset('meta:sessionCount',sessionCount)) return saveFail(); document.getElementById('sessionCount').textContent=sessionCount;
-  if(returnEaseActive()){ returnEase={...returnEase,used:now}; await sset('returnEase',returnEase); } // the easy start ends with the first finished lift session; the key stays so the deload clock stays restarted
+  if(back){ // the lighter week runs 7 days from the first session back
+    deloadStart=lastDeload=now; deloadEnd=0; returnEase={t:now,used:now,days:back};
+    await sset('deloadStart',now); await sset('lastDeload',now); await sset('deloadEnd',0); await sset('returnEase',returnEase);
+  }
   stopTimer();
   if(!dl) worked.forEach(ex=>{ ex.rotCount=(ex.rotCount||0)+1; }); // sessions trained this block, per slot (a deload week is not block training)
   await saveProgram();
@@ -6635,24 +6661,12 @@ function updateDeloadUI(){
   placeDeloadLine();
 }
 // the only deload line on Home: while a deload is active (due is explained once, by the banner). Sits under the greeting.
-// Welcome Back card: the first thing in the Home panel, only on a lift-day hero (not the builder, the first-session hero or a cardio day)
-function placeWelcomeBack(panel){
-  if(!welcomeBackShow()) return;
-  const el=document.createElement('section'); el.className='wb-card'; el.id='wbCard'; el.setAttribute('role','region'); el.setAttribute('aria-labelledby','wbH');
-  el.innerHTML='<h2 class="wb-h" id="wbH">Welcome Back</h2><p class="wb-p">Want to start a bit lighter this week?</p><div class="wb-btns"><button type="button" class="wb-go" id="wbGo">Start Lighter</button><button type="button" class="wb-no" id="wbNo">Not Now</button></div>';
-  panel.insertBefore(el,panel.firstChild);
-  const toStart=()=>{ const st=document.getElementById('arrivalStart'); if(st) st.focus({preventScroll:true}); };
-  document.getElementById('wbGo').onclick=async()=>{ const prev=returnEase; returnEase={t:Date.now()};
-    if(!await sset('returnEase',returnEase)){ returnEase=prev; showToast("Couldn't save that. Try again.",undefined,true); return; }
-    render(); renderHome(); toStart(); };
-  document.getElementById('wbNo').onclick=()=>{ returnNotNow=true; renderHome(); toStart(); };
-}
 function placeDeloadLine(){
   const panel=document.getElementById('arrivalPanel'); if(!panel) return;
   const old=document.getElementById('deloadLine'); if(old) old.remove();
-  if(!isDeloadActive() || needsBuild) return;
+  if(!isDeloadWeek() || needsBuild) return;
   const el=document.createElement('div'); el.className='deload-line'; el.id='deloadLine';
-  el.innerHTML=`<span><b>Deload week:</b> suggested weights are lighter through ${fmtDate((()=>{ const e=new Date(deloadStart); e.setDate(e.getDate()+7); return e.getTime(); })())}, then go back to normal.</span><button type="button" class="linkbtn" id="endDeloadBtn">End Early</button>`;
+  el.innerHTML=`<span><b>Deload week:</b> ${returnEase&&returnEase.days&&returnEase.t===deloadStart?`you had ${returnEase.days} days off from lifting, so `:''}suggested weights are lighter through ${fmtDate((()=>{ const e=new Date(deloadStart); e.setDate(e.getDate()+7); return e.getTime(); })())}, then go back to normal.</span><button type="button" class="linkbtn" id="endDeloadBtn">End Early</button>`;
   const g=panel.querySelector('.greet-wrap'); if(g) g.after(el); else panel.prepend(el);
   document.getElementById('endDeloadBtn').onclick=async()=>{ deloadEnd=Date.now(); await sset('deloadEnd',deloadEnd); deloadStart=0; await sset('deloadStart',0); updateDeloadUI(); render(); const st=document.getElementById('arrivalStart'); if(st&&view==='home') st.focus({preventScroll:true}); showToast('Deload week ended'); };
 }
@@ -6969,6 +6983,7 @@ function setView(v){
   if(v==='log' && currentDay!=='cardio') render();
   if(v==='log' && currentDay==='cardio' && cardioLive && cardioLive.step==='finish') renderCardioForm(); // the form drawn while the Log was hidden could not take focus: draw it again so Duration is focused and selected
   if(v==='history') renderHistory(); if(v==='strength') renderStrength(); if(v==='more'){ if(setPage) closeSetPage(); else renderSettings(); }
+  showBackScreen(); // also catches the screen skipped while a cardio session was running
 }
 document.querySelectorAll('.viewtab').forEach(t=>t.onclick=()=>setView(t.dataset.v));
 // the footer's height changes with the view and the rest timer; main and the toast read it to stay clear of it
@@ -7169,7 +7184,7 @@ function showBootFailure(err){
 }
 window.addEventListener('error',e=>{ if(booting) showBootFailure(e.error||e.message); });
 window.addEventListener('unhandledrejection',e=>{ if(booting) showBootFailure(e.reason); });
-init().then(()=>{ booting=false; },showBootFailure);
+init().then(()=>{ booting=false; showBackScreen(); },showBootFailure);
 if('serviceWorker' in navigator) window.addEventListener('load',()=>{
   navigator.serviceWorker.register('sw.js').then(reg=>{
     setInterval(()=>reg.update().catch(()=>{}), 60*60*1000); // catch updates during long-lived sessions, not just fresh loads
