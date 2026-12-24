@@ -1,6 +1,6 @@
 # Lift Log
 
-A mobile-first workout tracker for a 4-day Upper/Lower lifting split plus conditioning work. It's a single self-contained `index.html` — no build step, no framework, no backend. Open the file (or visit the hosted page) and it just works.
+A mobile-first workout tracker for a 4-day Upper/Lower lifting split plus conditioning work. It ships as a single self-contained `index.html` built with React, with no backend. Open the file (or visit the hosted page) and it just works.
 
 **Live app:** https://michaelangelo-kodjoe.github.io/Workout_Tracker/ — installable to your home screen (Add to Home Screen / Install app), and works offline once installed.
 
@@ -19,7 +19,9 @@ Everything is stored **locally on the device** — there's no backend and no syn
 
 ## Tech notes
 
-The app itself is a single file, plain HTML/CSS/JS, no dependencies or build tooling — keep changes consistent with that style unless a rewrite is explicitly requested. A few small supporting files make it installable as a PWA: `manifest.json`, `sw.js` (offline app-shell caching), and the icon PNGs — these can't be inlined into `index.html` since browsers require them as separate same-origin files.
+This repository holds the **built app**, which is what GitHub Pages serves. The editable source (React components, app logic, styles and the build script) is kept outside this repository.
+
+`index.html` is generated, so changes made to it here are overwritten by the next release. A few supporting files make it installable as a PWA: `manifest.json`, `sw.js` (offline app-shell caching), and the icon PNGs. Browsers require these as separate same-origin files.
 
 ## Running locally
 
@@ -33,19 +35,14 @@ Then open http://localhost:8934.
 
 ## Deployment
 
-This repo is hosted on GitHub Pages, served from the `main` branch. Pushing to `main` updates the live site directly; there is no build step.
+This repo is hosted on GitHub Pages, served from the `main` branch. Pushing to `main` updates the live site directly. Pages does not build anything.
 
-### Release
-
-1. Work on a branch off `main` (`fix/<area>` or `feat/<name>`), one commit per fix.
-2. Merge with `git merge --no-ff` into `main`.
-3. Bump `CACHE_VERSION` in `sw.js`. Browsers only notice a new version by byte-diffing `sw.js`, so without the bump installed copies stay on a stale shell.
-4. Push `main`.
+A release is a commit on `main` with the newly built `index.html` and a bumped `CACHE_VERSION` in `sw.js`. Browsers only notice a new version by byte-diffing `sw.js`, so without the bump installed copies stay on a stale shell.
 
 ### Rollback
 
-1. `git revert -m 1 <merge-commit>` on `main`.
-2. Bump `CACHE_VERSION` in `sw.js` again so installed copies notice the change.
+1. `git revert <release-commit>` on `main`.
+2. Set `CACHE_VERSION` in `sw.js` and `BUILD_ID` in `index.html` to a new, higher value so installed copies notice the change.
 3. Push `main`.
 
 ## Exercise photos
