@@ -3241,7 +3241,9 @@ function infoBtn(id,label,onTap){ const b=document.createElement('button'); b.ty
 function closeWeek(){ document.getElementById('weekBg').classList.remove('on'); document.getElementById('weekSheet').classList.remove('on'); }
 document.getElementById('weekBtn').onclick=e=>{ e.currentTarget.focus({preventScroll:true}); document.getElementById('weekBg').classList.add('on'); document.getElementById('weekSheet').classList.add('on'); };
 document.getElementById('weekClose').onclick=closeWeek; document.getElementById('weekBg').onclick=closeWeek;
-async function loadDay(d){
+let autoDay=false; // the selected day was put there by the app and has not been opened since: only then may a new day replace it
+async function loadDay(d,auto){
+  autoDay=!!auto||(d===currentDay&&autoDay);
   if(d!==currentDay){
     if(hold.key) stopHold(false); // a hold left running when the day changes stops with its seconds kept on the set it was timing (the draft reload below would orphan it)
     focusIdx=null; logScreen='list'; enterSet=null; closeMore();
@@ -4148,7 +4150,7 @@ async function finishSession(){
   const topPR=prCandidates.length?prCandidates.sort((a,b)=>b.pct-a.pct)[0]:null;
   const rhythmCount=sessions.filter(s=>!s.isCardio && s.t>=weekStart()).length; // same calendar week the header's "this week n/4" counts
   showCelebration({day,worked:worked.length,nsets,vol:Math.round(vol),durationMin,pr:topPR,rhythmCount});
-  await loadDay(suggestedDayId());
+  await loadDay(suggestedDayId(),true);
   updateDeloadUI();
   updateBackupUI();
 }
@@ -4693,7 +4695,7 @@ async function saveCardioRec(rec,live){
   sessions.push(rec);
   if(!await sset('sessions',sessions)){ sessions.pop(); showToast('Could not save. Try again.'); return false; }
   cardioDayRecs(); if(!cardioDay) cardioDay={date:cardioDateKey(Date.now()),ids:[]};
-  cardioDay.ids.push(rec.t); await sset(CARDIO_DAY_KEY,cardioDay);
+  cardioDay.ids.push(rec.t); autoDay=true; await sset(CARDIO_DAY_KEY,cardioDay);
   if(live){ cardioLive=null; await sset('today:cardio',null); }
   cardioDraft=newCardioDraft();
   renderTabs(); renderCardioForm(); window.scrollTo(0,0); // back to the pick screen, now with Logged Today
@@ -4714,7 +4716,7 @@ function showCardioSaved(rec){
 }
 async function completeCardioDay(){
   const recs=cardioDayRecs(); cardioDay=null; await sset(CARDIO_DAY_KEY,null);
-  if(!recs.length){ await loadDay(suggestedDayId()); setView('home'); return; }
+  if(!recs.length){ await loadDay(suggestedDayId(),true); setView('home'); return; }
   showCardioCelebration(recs);
 }
 function showCardioCelebration(recs){
@@ -4729,7 +4731,7 @@ function showCardioCelebration(recs){
   bg.setAttribute('role','dialog'); bg.setAttribute('aria-modal','true'); bg.setAttribute('aria-labelledby','celCardioT');
   bg.classList.add('on');
   const back=document.getElementById('celBackBtn'); back.focus({preventScroll:true});
-  back.onclick=async()=>{ bg.classList.remove('on'); ['role','aria-modal','aria-labelledby'].forEach(k=>bg.removeAttribute(k)); await loadDay(suggestedDayId()); setView('home'); };
+  back.onclick=async()=>{ bg.classList.remove('on'); ['role','aria-modal','aria-labelledby'].forEach(k=>bg.removeAttribute(k)); await loadDay(suggestedDayId(),true); setView('home'); };
 }
 async function logCardio(){
   const d=cardioDraft, iv=d.structure==='intervals';
@@ -5399,7 +5401,7 @@ async function switchRoutine(to,lvl){
     }
     applyRoutineState({routineId:to,programs});
     document.getElementById('edDay').innerHTML=''; // the editor's day list is built once; rebuild it for the new days
-    const sd=suggestedDay(); await loadDay(sd.id==='cardio'?sd.nextDay.id:sd.id);
+    const sd=suggestedDay(); await loadDay(sd.id==='cardio'?sd.nextDay.id:sd.id,true);
     return {ok:true};
   }catch(e){ console.error(e); return {failed:true}; }
   finally{ routineBusy=false; }
@@ -6346,6 +6348,7 @@ async function doSwap(day, idx, alt){
 // ---------- views ----------
 function setView(v){
   if(view==='log'&&v!=='log'&&cardioDraft&&cardioDraft.step==='intro'&&!cardioLive){ cardioDraft=newCardioDraft(); renderCardioForm(); } // leaving the Log abandons the cardio intro (nothing was saved): it returns to the picker
+  if(v==='log') autoDay=false;
   const prevView=view; view=v; document.body.dataset.view=v; document.querySelectorAll('.viewtab').forEach(t=>{ t.classList.toggle('active',t.dataset.v===v); if(t.dataset.v===v) t.setAttribute('aria-current','page'); else t.removeAttribute('aria-current'); });
   ['home','log','history','strength','more'].forEach(n=>{ const el=document.getElementById(n+'View'); el.style.display=(v===n?'':'none'); el.classList.toggle('view-on',v===n); if(v===n&&prevView!==v){ el.classList.remove('view-enter'); void el.offsetWidth; el.classList.add('view-enter'); el.addEventListener('animationend',()=>el.classList.remove('view-enter'),{once:true}); } }); // the incoming view fades up (MO-1); the tab bar does not move
   document.getElementById('dayTabs').style.display=v==='log'?'':'none'; document.getElementById('logFooter').style.display=v==='log'?'':'none';
@@ -6354,7 +6357,32 @@ function setView(v){
   if(v==='log' && currentDay==='cardio' && cardioLive && cardioLive.step==='finish') renderCardioForm(); // the form drawn while the Log was hidden could not take focus: draw it again so Duration is focused and selected
   if(v==='history') renderHistory(); if(v==='strength') renderStrength(); if(v==='more'){ if(setPage) closeSetPage(); else renderSettings(); }
   showBackScreen(); // also catches the screen skipped while a cardio session was running
+  checkNewDay();
 }
+// ---------- a new day with the app still open ----------
+// The app can come back days later without starting again. Then Home, the weekday and the reminders are brought up to date the way a fresh
+// start would, once the Log, a pop-up, a field or setup is left. The selected workout follows the suggestion only if the app chose it and
+// nobody has opened it, and never over anything typed, started or running.
+function dayInUse(){
+  const day=PROGRAM.find(d=>d.id===currentDay), rest=document.getElementById('timer').classList;
+  return !autoDay||!!cardioLive||!!hold.key||(rest.contains('on')&&!rest.contains('done'))||(currentDay==='cardio'?cardioDraft.step!==1:sessionStarted()
+    ||!!day&&day.exercises.some(ex=>todayData[ex.name]&&todayData[ex.name].sets.some(x=>x.r||x.rir!=null||x.add||(x.w&&ex.start!==0)))); // start 0: the app itself fills in the body weight
+}
+const dayKey=()=>new Date().toDateString();
+let shownDay=dayKey(), newDayT=null;
+async function checkNewDay(){
+  const a=document.activeElement;
+  if(dayKey()===shownDay||booting||store.bootFailed||view==='log'||needsBuild||sheetReturnFocus.size||document.querySelector('.celebrate-bg.on')||(a&&a.matches(TYPING_SEL)&&a.checkVisibility())) return;
+  shownDay=dayKey(); const y=window.scrollY, id=suggestedDayId();
+  if(!dayInUse()&&(id!==currentDay||id==='cardio')) await loadDay(id,true); else renderHeaderStats();
+  updateDeloadUI();
+  if(view==='home') renderHome(); if(view==='history') renderHistory(); if(view==='strength') renderStrength(); if(view==='more'&&!setPage) renderSettings();
+  if(window.scrollY!==y) window.scrollTo(0,y);
+}
+const newDaySoon=()=>{ if(dayKey()===shownDay) return; clearTimeout(newDayT); newDayT=setTimeout(checkNewDay,600); }; // after the tap that closed it has done its work
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') checkNewDay(); });
+window.addEventListener('pageshow',checkNewDay); window.addEventListener('focus',checkNewDay);
+document.addEventListener('focusout',e=>{ if(e.target.matches(TYPING_SEL)) newDaySoon(); });
 document.querySelectorAll('.viewtab').forEach(t=>t.onclick=()=>setView(t.dataset.v));
 // the footer's height changes with the view and the rest timer; main and the toast read it to stay clear of it
 new ResizeObserver(([e])=>{ const h=e.target.offsetHeight; if(h) document.documentElement.style.setProperty('--foot-h',h+'px'); }).observe(document.querySelector('footer')); // 0 = hidden while typing: keep the last height so the page doesn't jump
@@ -6516,13 +6544,13 @@ async function init(){
   if(!blockStart && sessions.some(x=>!x.isCardio)){ blockStart=Date.now(); await sset('blockStart',blockStart); }
   updateBlockUI();
 
-  await loadDay(suggestedDayId());
-  if(currentDay!=='cardio'&&cardioDayRecs().length) await loadDay('cardio'); // a cardio day left open: back to its pick screen
+  await loadDay(suggestedDayId(),true);
+  if(currentDay!=='cardio'&&cardioDayRecs().length) await loadDay('cardio',true); // a cardio day left open: back to its pick screen
   if(view==='home') renderHome(); // a cardio day opens on Home like every other day (owner 2026-11-29): redraw it for the day just loaded; Start goes to the cardio log
   // setup left halfway: carry on with the body weight already given instead of logging a second one
   if(needsBuild && !settings.onboarded && bodyweight.length===1) onbBw=bodyweight[0];
   if(needsBuild && !settings.onboarded){ setAppInert(true); document.getElementById('onboardBg').classList.add('on'); renderOnboardStep(0); }
-  setInterval(renderBody,60000);
+  setInterval(()=>{ renderBody(); checkNewDay(); },60000);
 }
 // ---------- boot recovery ----------
 // If starting fails, show one full-screen card instead of a half-working app, and stop all saves so nothing writes over
@@ -6575,7 +6603,7 @@ if('serviceWorker' in navigator) window.addEventListener('load',()=>{
 // version shows on a later launch. Nothing here reloads the page or shows a banner.
 // BUILD_ID is the release this index.html shipped with. It has no runtime effect; it exists only so scripts/check.sh
 // can confirm it equals CACHE_VERSION in sw.js. RELEASE: bump it together with CACHE_VERSION at every release.
-const BUILD_ID='liftlog-v98';
+const BUILD_ID='liftlog-v99';
 
 // ---------- on-screen keyboard ----------
 // Phones keep position:fixed elements on screen while the keyboard is up, so the tab bar, finish button and rest timer
@@ -6689,7 +6717,7 @@ document.querySelectorAll('.sheet').forEach(sh=>{
     const on=sh.classList.contains('on');
     if(on&&!sheetReturnFocus.has(sh)){ sheetReturnFocus.set(sh,document.activeElement); sh.scrollTop=0; requestAnimationFrame(()=>{ if(sh.classList.contains('on')) sh.focus({preventScroll:true}); }); } // not if it was already closed again: a closing sheet is still focusable while it slides away
     else if(!on&&sheetReturnFocus.has(sh)){ const back=sheetReturnFocus.get(sh); sheetReturnFocus.delete(sh); if(back&&back.focus&&document.contains(back)) back.focus({preventScroll:true}); }
-    document.documentElement.classList.toggle('sheet-open',sheetReturnFocus.size>0);
+    document.documentElement.classList.toggle('sheet-open',sheetReturnFocus.size>0); newDaySoon();
   }).observe(sh,{attributes:true,attributeFilter:['class']});
 });
 document.addEventListener('keydown',e=>{
