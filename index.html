@@ -3817,7 +3817,7 @@ function nextWorkout(){
 const CARDIO_REASON_COPY={
   backToBack:{ sub:'Two lifting sessions in a row', home:"Two lifting sessions back to back — today's suggested as a lighter conditioning day.",
     body:"You've done two straight lifting sessions, so conditioning work is next in the rotation — it gives your joints and nervous system a break from heavy loading while still building your aerobic base. Totally fine to lift again today if that's what you'd rather do." },
-  recovery:{ sub:'Your next lift day is still recovering', home:(d)=>`${dayTitle(d)} is next, but its muscles aren't recovered yet — today's suggested as a conditioning day instead.`,
+  recovery:{ sub:'Your muscles are still recovering', home:(d)=>`${dayTitle(d)} is next, but its muscles aren't recovered yet — today's suggested as a conditioning day instead.`,
     body:(d)=>`The muscles ${dayTitle(d)} trains haven't finished recovering, so conditioning fills the gap without loading them again early. Totally fine to lift today if you feel ready — you'll get a heads-up on what's still recovering.` },
   cardioStale:{ sub:(d,g)=>`It's been ${g} since your last conditioning session`, home:(d,g)=>`It's been ${g} since your last conditioning session — today's a good day to get one in.`,
     body:(d,g)=>`Your last conditioning session was ${g} ago. Two to three a week keeps the aerobic base you've built; a lighter day now also gives your joints a break. Totally fine to lift today if that's what you'd rather do.` },
@@ -7129,7 +7129,7 @@ if('serviceWorker' in navigator) window.addEventListener('load',()=>{
 // version shows on a later launch. Nothing here reloads the page or shows a banner.
 // BUILD_ID is the release this index.html shipped with. It has no runtime effect; it exists only so scripts/check.sh
 // can confirm it equals CACHE_VERSION in sw.js. RELEASE: bump it together with CACHE_VERSION at every release.
-const BUILD_ID='liftlog-v101';
+const BUILD_ID='liftlog-v102';
 
 // ---------- on-screen keyboard ----------
 // Phones keep position:fixed elements on screen while the keyboard is up, so the tab bar, finish button and rest timer
